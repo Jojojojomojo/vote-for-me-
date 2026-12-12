@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《请投我一票》人物档案归类与三元对对碰</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-paper: #fbf7ef;
+      --bg-card: #fffdf9;
+      --autumn-gold: #d97706;
+      --autumn-amber: #f59e0b;
+      --sky-blue: #2b6cb0;
+      --ink-dark: #2c251d;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background-color: var(--bg-paper);
+      background-image:
+        radial-gradient(circle at 10% 12%, rgba(245, 158, 11, 0.09) 0%, transparent 36%),
+        radial-gradient(circle at 90% 18%, rgba(43, 108, 176, 0.08) 0%, transparent 38%),
+        radial-gradient(circle at 50% 92%, rgba(16, 185, 129, 0.06) 0%, transparent 45%);
+      color: var(--ink-dark);
+      min-height: 100vh;
+    }
+
+    .serif-title {
+      font-family: 'Noto Serif SC', Georgia, serif;
+    }
+
+    /* 通用卡片与交互状态 */
+    .game-card {
+      background: var(--bg-card);
+      border: 2px solid #e7dbc8;
+      box-shadow: 0 3px 10px rgba(84, 62, 34, 0.06);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.2s ease,
+                  box-shadow 0.2s ease,
+                  background-color 0.2s ease;
+      user-select: none;
+    }
+
+    .game-card:hover:not(.card-matched):not(.card-dragging) {
+      transform: translateY(-2px);
+      border-color: #d97706;
+      box-shadow: 0 8px 18px rgba(217, 119, 6, 0.14);
+    }
+
+    .card-selected {
+      border-color: #d97706 !important;
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28), 0 8px 18px rgba(217, 119, 6, 0.16) !important;
+      transform: translateY(-2px);
+    }
+
+    .card-dragging {
+      opacity: 0.45;
+      transform: scale(0.97);
+    }
+
+    /* 第一关：人物归类桶 */
+    .theme-bucket {
+      background: rgba(255, 253, 249, 0.92);
+      border: 2px dashed #d6c3a5;
+      transition: all 0.22s ease;
+    }
+
+    .theme-bucket.bucket-ready {
+      border-style: solid;
+      border-color: #f59e0b;
+      background: #fffbeb;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16);
+    }
+
+    .theme-bucket.bucket-dragover {
+      border-style: solid;
+      border-color: #d97706;
+      background: #fef3c7;
+      transform: scale(1.02);
+      box-shadow: 0 10px 24px rgba(217, 119, 6, 0.2);
+    }
+
+    .theme-bucket.bucket-complete {
+      border-style: solid;
+      border-color: #10b981;
+      background: linear-gradient(180deg, #f0fdf4 0%, #dcfce7 100%);
+    }
+
+    /* 第二关：三元对对碰已消除/点亮状态 */
+    @keyframes matchPulse {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.6); }
+      45% { transform: scale(1.04); box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); border-color: #f59e0b; }
+      100% { transform: scale(1); }
+    }
+
+    .card-matched {
+      animation: matchPulse 0.55s ease-out;
+      border-color: #34d399 !important;
+      background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%) !important;
+      color: #166534 !important;
+      cursor: default;
+      opacity: 0.88;
+      box-shadow: 0 2px 6px rgba(22, 101, 52, 0.08) !important;
+    }
+
+    @keyframes shakeError {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+
+    .card-error {
+      animation: shakeError 0.42s ease-in-out;
+      border-color: #ef4444 !important;
+      background: #fef2f2 !important;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22) !important;
+    }
+
+    /* 选票漂浮与飞翔粒子动画 */
+    @keyframes floatVote {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-4px) rotate(-2deg); }
+    }
+
+    .vote-float {
+      animation: floatVote 3.5s ease-in-out infinite;
+    }
+
+    @keyframes flyAcross {
+      0% { transform: translate(-60px, 40px) scale(0.7) rotate(-8deg); opacity: 0; }
+      15% { opacity: 1; }
+      50% { transform: translate(45vw, -30px) scale(1.05) rotate(4deg); opacity: 1; }
+      85% { opacity: 1; }
+      100% { transform: translate(105vw, -80px) scale(0.85) rotate(-5deg); opacity: 0; }
+    }
+
+    .flying-vote-particle {
+      position: fixed;
+      pointer-events: none;
+      z-index: 60;
+      animation: flyAcross 3.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.93) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .modal-pop {
+      animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f5efe6; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: #d6c5ae; border-radius: 9999px; }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-200 selection:text-amber-950">
+
+  <!-- 顶部导航栏 -->
+  <header class="sticky top-0 z-30 backdrop-blur-md bg-[#fbf7ef]/92 border-b border-amber-200/80 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- 品牌标题区 -->
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center shadow-md vote-float shrink-0 text-xl font-bold">
+            🗳️
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="serif-title text-lg sm:text-xl font-bold text-stone-800 tracking-tight">
+                《请投我一票》人物档案归类与对对碰
+              </h1>
+              <span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                陈为军 · 纪录片精读闯关
+              </span>
+            </div>
+            <p class="text-xs text-stone-500 mt-0.5">
+              第一关人物归类桶 · 第二关三元连连看对对碰 · 主要人物、家庭背景与选举影响
+            </p>
+          </div>
+        </div>
+
+        <!-- 关卡导航与工具按钮 -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <div class="inline-flex p-1 rounded-xl bg-amber-100/90 border border-amber-200">
+            <button id="navLevel1" onclick="switchLevel(1)" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-amber-600 text-white shadow-xs">
+              第一关：人物归类桶
+            </button>
+            <button id="navLevel2" onclick="switchLevel(2)" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-stone-700 hover:text-amber-800">
+              第二关：三元对对碰
+            </button>
+          </div>
+
+          <button onclick="openCheatSheet()" class="px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 hover:bg-sky-100 text-xs sm:text-sm font-semibold transition-colors">
+            📖 知识速查表
+          </button>
+
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-xs text-stone-600">
+            <span>⏱️ <strong id="timerDisplay" class="text-stone-800 font-mono">00:00</strong></span>
+            <span class="text-stone-300">|</span>
+            <span>失误 <strong id="mistakeDisplay" class="text-rose-600">0</strong></span>
+          </div>
+
+          <button id="muteBtn" onclick="toggleMute()" title="开关音效" class="p-2 rounded-xl bg-white border border-stone-200 text-stone-600 hover:border-amber-400 hover:text-amber-700 transition-colors">
+            <svg id="soundOnIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+            </svg>
+            <svg id="soundOffIcon" class="w-4 h-4 hidden text-rose-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+            </svg>
+          </button>
+
+          <button onclick="resetCurrentLevel()" class="px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-stone-700 hover:border-amber-400 hover:text-amber-700 text-xs sm:text-sm font-medium transition-colors">
+            ↺ 重置本关
+          </button>
+        </div>
+      </div>
+
+      <!-- 关卡进度条 -->
+      <div class="mt-3 flex items-center gap-3">
+        <span id="progressBadge" class="text-xs font-semibold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full shrink-0">
+          第一关归类进度
+        </span>
+        <div class="flex-1 h-2.5 bg-amber-100 rounded-full overflow-hidden border border-amber-200/70">
+          <div id="progressBar" class="h-full bg-gradient-to-r from-amber-500 via-amber-400 to-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+        <span id="progressText" class="text-xs font-semibold text-stone-600 shrink-0">0 / 12 张</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主舞台 -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5">
+
+    <!-- 玩法引导说明条 -->
+    <div id="guideBar" class="mb-4 p-3.5 sm:p-4 rounded-2xl bg-white/95 border border-amber-200/80 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-start sm:items-center gap-3">
+        <div id="guideIcon" class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-lg shrink-0">
+          🗂️
+        </div>
+        <div>
+          <h2 id="guideTitle" class="font-bold text-stone-800 text-sm sm:text-base">
+            第一关：人物家庭背景与选举行为归类大挑战
+          </h2>
+          <p id="guideDesc" class="text-xs sm:text-sm text-stone-600 mt-0.5">
+            将下方 12 张「家庭背景 / 竞选手段与影响」卡片归入上方对应的 6 个核心人物分类桶（支持<span class="font-semibold text-amber-700">直接拖拽放入</span>，也支持<span class="font-semibold text-sky-700">先点卡片、再点目标人物桶</span>）。
+          </p>
+        </div>
+      </div>
+      <div id="guideRightStatus" class="shrink-0"></div>
+    </div>
+
+    <!-- 实时解析 / 错误提示横幅 -->
+    <div id="feedbackBanner" class="hidden mb-4 p-3.5 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span id="feedbackIcon" class="text-lg shrink-0">🗳️</span>
+        <div>
+          <p id="feedbackTitle" class="text-sm font-bold"></p>
+          <p id="feedbackDetail" class="text-xs sm:text-sm mt-0.5"></p>
+        </div>
+      </div>
+      <button onclick="hideFeedback()" class="text-xs opacity-60 hover:opacity-100 px-2 py-1 rounded-lg shrink-0">关闭</button>
+    </div>
+
+    <!-- ==================== 第一关视图：人物归类桶 ==================== -->
+    <div id="level1View" class="space-y-4">
+      <!-- 顶部：6 个核心人物分类桶 -->
+      <section>
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-xs sm:text-sm font-bold text-stone-700 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            目标人物档案桶（每位人物/家庭需归入 2 张特征与影响卡片）
+          </h3>
+          <span id="selectedCardHint" class="text-xs text-amber-700 font-medium hidden">
+            ✨ 已选中 1 张卡片，请点击上方对应人物桶放入！
+          </span>
+        </div>
+        <div id="bucketsContainer" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <!-- 动态渲染 6 个分类桶 -->
+        </div>
+      </section>
+
+      <!-- 下方：待归类卡片池 -->
+      <section class="p-3.5 sm:p-4 rounded-2xl bg-white/80 border border-amber-200/70 shadow-xs">
+        <div class="flex items-center justify-between mb-2.5">
+          <h3 class="text-xs sm:text-sm font-bold text-stone-700 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-sky-600"></span>
+            待归类家庭背景 / 选举行为与影响卡片池
+          </h3>
+          <span id="poolCountText" class="text-xs text-stone-500">剩余 12 张</span>
+        </div>
+        <div id="cardPoolContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <!-- 动态渲染待归类卡片 -->
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== 第二关视图：三元对对碰（18张棋盘） ==================== -->
+    <div id="level2View" class="hidden space-y-3">
+      <!-- 图例与当前选中槽位 -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="font-semibold text-stone-600">棋盘卡片类型：</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold">👤 主要人物（6张）</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200 font-semibold">🏠 家庭背景与特质（6张）</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-semibold">🗳️ 对选举结果的影响（6张）</span>
+        </div>
+        <div id="matchSlotsIndicator" class="flex items-center gap-1.5 text-xs">
+          <!-- 动态显示当前选中的 3 个槽位 -->
+        </div>
+      </div>
+
+      <!-- 棋盘网格 -->
+      <div id="matchGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <!-- 动态渲染 18 张打乱卡片 -->
+      </div>
+    </div>
+
+  </main>
+
+  <!-- 通关庆祝弹窗 -->
+  <div id="victoryModal" class="fixed inset-0 z-50 hidden bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="modal-pop bg-[#fffdf9] border-2 border-amber-300 rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+      <div class="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-amber-400 via-sky-400 to-emerald-400"></div>
+
+      <div class="text-center">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center shadow-lg mb-4 vote-float text-3xl">
+          🗳️
+        </div>
+
+        <h3 id="modalTitle" class="serif-title text-2xl font-bold text-stone-800">
+          第一关归类完成！
+        </h3>
+        <p id="modalDesc" class="text-sm text-stone-600 mt-2 leading-relaxed">
+          所有人物背景与选举影响卡片均已精准归入对应的人物档案桶！
+        </p>
+
+        <!-- 战绩面板 -->
+        <div class="mt-5 grid grid-cols-3 gap-3 bg-amber-50/90 border border-amber-200/80 rounded-2xl p-4">
+          <div>
+            <div class="text-xs text-stone-500">本关用时</div>
+            <div id="modalTime" class="text-lg sm:text-xl font-bold text-amber-700 mt-0.5 font-mono">00:35</div>
+          </div>
+          <div>
+            <div class="text-xs text-stone-500">失误次数</div>
+            <div id="modalMistakes" class="text-lg sm:text-xl font-bold text-rose-600 mt-0.5">0 次</div>
+          </div>
+          <div>
+            <div class="text-xs text-stone-500">荣誉称号</div>
+            <div id="modalRank" class="text-sm sm:text-base font-bold text-emerald-700 mt-1">常青一班首席观察员</div>
+          </div>
+        </div>
+
+        <!-- 弹窗操作按钮 -->
+        <div id="modalButtons" class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <!-- 动态生成 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 完整知识点速查表弹窗 -->
+  <div id="cheatSheetModal" class="fixed inset-0 z-50 hidden bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="modal-pop bg-[#fffdf9] border-2 border-sky-200 rounded-3xl max-w-5xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-gradient-to-r from-amber-50 via-white to-sky-50 border-b border-stone-200 flex items-center justify-between">
+        <div>
+          <h3 class="serif-title text-lg sm:text-xl font-bold text-stone-800">
+            《请投我一票》主要人物—家庭背景—选举影响完整知识速查表
+          </h3>
+          <p class="text-xs text-stone-500 mt-0.5">严格对应PPT课件要点 · 随时对照复习</p>
+        </div>
+        <button onclick="closeCheatSheet()" class="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs sm:text-sm font-semibold">
+          ✕ 关闭
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto">
+        <div class="overflow-x-auto rounded-2xl border border-amber-200/80">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-amber-100/80 text-stone-800 border-b border-amber-200">
+                <th class="p-3.5 font-bold w-36">主要人物</th>
+                <th class="p-3.5 font-bold w-56">家庭背景与性格特质</th>
+                <th class="p-3.5 font-bold">竞选表现与对选举结果的影响</th>
+              </tr>
+            </thead>
+            <tbody id="cheatSheetBody" class="divide-y divide-amber-100 bg-white">
+              <!-- 动态生成 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== 1. 严格对应PPT的核心知识库 ====================
+    const KNOWLEDGE_DATA = [
+      {
+        id: 'p1',
+        character: '罗雷（现任班长）',
+        icon: '👑',
+        familyBackground: '担任班长已两年，管理严厉；爸爸是警官，家庭经济与执行力强（可请全班免费坐轻轨、派发中秋礼物）。',
+        electionImpact: '最初坚持靠自己实力拒绝父母插手；在家长出钱出力支持及辩论中指责成成不诚实后，支持度大幅逆转，最终以压倒性的 25 票连任班长。',
+        sortCards: [
+          {
+            cardId: 'p1_c1',
+            themeId: 'p1',
+            tag: '性格与背景',
+            text: '【角色背景】三年级一班现任班长（已任两年），以严厉方式管理班级，同学都很怕他；最初曾拒绝妈妈插手，想靠自己实力竞选。',
+            tip: '罗雷具有两年班长权威经验，早期排斥家长干预，后期因选情危机接受父亲支持。'
+          },
+          {
+            cardId: 'p1_c2',
+            themeId: 'p1',
+            tag: '选举结果与影响',
+            text: '【选举影响】辩论时指着“诚实勇敢”校训斥责成成当众说谎，并在演讲后派发中秋小礼物，最终以压倒性的 25 票高票当选班长。',
+            tip: '辩论反击与物质拉票双管齐下，让罗雷以 25 票压倒性优势连任。'
+          }
+        ]
+      },
+      {
+        id: 'p2',
+        character: '成成（挑战者）',
+        icon: '🎤',
+        familyBackground: '活泼聪明、口齿伶俐，渴望拥有权力（“让他站着就得站着”）；妈妈是电视台编导，父母全心辅导其演讲与辩论。',
+        electionImpact: '善用煽动起哄、拆台喊“跑调”、许诺官职拉票、收集对手缺点等成人化手段，辩论口才极佳，但因当众承认投自己被抓包“不诚实”，最终仅得 8 票落选。',
+        sortCards: [
+          {
+            cardId: 'p2_c1',
+            themeId: 'p2',
+            tag: '动机与手段',
+            text: '【竞选行为】活泼聪明、口齿伶俐，渴望当班长拥有权力；懂得安排助手起哄、台下喊“跑调”拆台，并以许诺“副班长/委员”拉票。',
+            tip: '成成展现出极强的政治手腕与权力欲，是成人式竞选手段最活跃的实践者。'
+          },
+          {
+            cardId: 'p2_c2',
+            themeId: 'p2',
+            tag: '选举结果与影响',
+            text: '【选举影响】辩论时背诵父母教的“要做管理者不是统治者”，却因当众改口说“投我自己”被罗雷指责为骗子，最终仅获 8 票落选并哭泣。',
+            tip: '虽然辩论口才占优，但“诚实度受损”与罗雷阵营的礼物攻势使其以 8 票惜败。'
+          }
+        ]
+      },
+      {
+        id: 'p3',
+        character: '许晓菲（唯一女生）',
+        icon: '👧',
+        familyBackground: '来自单亲家庭（妈妈哭诉没能给她完整和谐的家）；性格乖顺听话、不善言辞，抗压能力较弱。',
+        electionImpact: '在竞争中缺乏物质资源与辩论攻击力，才艺表演前被起哄弄哭、辩论时哑口无言、演讲边读边哭，最终仅得 6 票落选，成为成人式博弈中的弱势方。',
+        sortCards: [
+          {
+            cardId: 'p3_c1',
+            themeId: 'p3',
+            tag: '家庭背景',
+            text: '【家庭背景】来自单亲家庭（妈妈曾在镜头前哭诉愧疚没给她完整和谐的家）；性格乖顺听话、不善言辞，面对恶意起哄容易落泪。',
+            tip: '单亲家庭背景与内向乖顺的性格，使许晓菲在激烈攻击型竞选中处于明显劣势。'
+          },
+          {
+            cardId: 'p3_c2',
+            themeId: 'p3',
+            tag: '选举结果与影响',
+            text: '【选举影响】才艺表演前被起哄弄哭仍坚持吹完长笛，辩论时被成成说得哑口无言，投票演讲边读边哭，最终仅获 6 票落选。',
+            tip: '因缺乏强力物质助选与攻击性口才，许晓菲以 6 票垫底，凸显弱势候选人的困境。'
+          }
+        ]
+      },
+      {
+        id: 'p4',
+        character: '罗雷父母（警官家庭）',
+        icon: '🚓',
+        familyBackground: '爸爸是警官，具备较强的社会资源、组织执行力与危机应对意识，把孩子的班长选举视为必须赢下的荣誉与管理训练。',
+        electionImpact: '直接引入“物质诱因（贿选）”与策略指导：包下轻轨请全班免费游玩、备好中秋礼物派发、教儿子“如何管人”，直接扭转选情并锁定 25 票大胜。',
+        sortCards: [
+          {
+            cardId: 'p4_c1',
+            themeId: 'p4',
+            tag: '资源优势',
+            text: '【家庭资源】爸爸是警官，出钱出力全力助选；看到儿子选情落后时，提议招待全班同学免费坐轻轨增进感情，迅速拉升支持度。',
+            tip: '警官父亲的组织力与经济实力，将“集体出游”转化为高效拉票手段。'
+          },
+          {
+            cardId: 'p4_c2',
+            themeId: 'p4',
+            tag: '对选举的影响',
+            text: '【选举影响】指导儿子“怎样管人、保持头脑清醒”，并在投票前准备中秋小礼物让罗雷演讲后派发，用物质与策略助其夺得 25 票。',
+            tip: '物质赠礼与管理策略介入，使选举结果向拥有物质资源的家庭倾斜。'
+          }
+        ]
+      },
+      {
+        id: 'p5',
+        character: '成成父母（编导家庭）',
+        icon: '🎬',
+        familyBackground: '妈妈是电视台编导，擅长传媒表达、话术包装与形象设计，对独生子寄予极高政治与成功期望（鼓励儿子“想当胡锦涛”）。',
+        electionImpact: '将成人政治话术与舆论战带入小学课堂：教儿子台下喝倒彩、修改成人口吻演讲稿、训练鞠躬举手时机，虽提升了成成辩论气势，但也使其言行显露“成人腔”。',
+        sortCards: [
+          {
+            cardId: 'p5_c1',
+            themeId: 'p5',
+            tag: '家庭背景',
+            text: '【家庭背景】妈妈是电视台编导，极度重视儿子表现，在成成想退选时坚决反对并激励他“这才第一步，想当胡锦涛”。',
+            tip: '编导妈妈的媒介素养与高期望值，使她把小学班长竞选当作政治人才培养。'
+          },
+          {
+            cardId: 'p5_c2',
+            themeId: 'p5',
+            tag: '对选举的影响',
+            text: '【选举影响】教成成在对手唱歌时起哄拆台，为他撰写充满大人口吻的演讲稿并训练举手鞠躬动作，强化了竞选的“表演性”与“成人化”。',
+            tip: '成人编导思维深度介入，让成成口才犀利却也暴露出过度包装与言行不一的破绽。'
+          }
+        ]
+      },
+      {
+        id: 'p6',
+        character: '张老师（班主任）',
+        icon: '👩‍🏫',
+        familyBackground: '三年级一班班主任，本次班长民主选举的策划人与规则制定者（上学期预先提名三位候选人）。',
+        electionImpact: '试图向 8 岁孩童引入“民主投票”概念，强调“自己的选票自己做主”，但对家长贿选与攻击拉票未加制止，使选举在形式民主下折射出成人社会的文化惯性。',
+        sortCards: [
+          {
+            cardId: 'p6_c1',
+            themeId: 'p6',
+            tag: '角色职责',
+            text: '【角色定位】三年级一班班主任、班长选举策划人；提前提名三位候选人，向学生解释“每个人都有发表意见的权利，班长由全班投票产生”。',
+            tip: '张老师搭建了民主投票的制度框架，但候选人名单由老师事先圈定。'
+          },
+          {
+            cardId: 'p6_c2',
+            themeId: 'p6',
+            tag: '对选举的影响',
+            text: '【选举影响】投票前提醒学生“自己的选票自己做主”，但对家长送礼、请坐轻轨等拉票手段未作干预，最终主持 25:8:6 投票并总结握手。',
+            tip: '制度规则虽已建立，但缺乏对贿选与恶意竞争的约束，反映出民主文化土壤的缺失。'
+          }
+        ]
+      }
+    ];
+
+    // ==================== 2. 游戏全局状态 ====================
+    const state = {
+      currentLevel: 1, // 1: 归类桶, 2: 三元对对碰
+      muted: false,
+      timerInterval: null,
+      level1: {
+        poolCards: [],
+        buckets: {}, // themeId -> [cardObj]
+        selectedCardId: null,
+        draggedCardId: null,
+        mistakes: 0,
+        elapsedSeconds: 0,
+        completed: false
+      },
+      level2: {
+        boardCards: [], // 18张卡片
+        selectedIndices: [], // 当前选中的卡片索引数组（最多3个）
+        matchedGroupIds: new Set(),
+        mistakes: 0,
+        elapsedSeconds: 0,
+        completed: false
+      }
+    };
+
+    // ==================== 3. Web Audio 柔和音效 ====================
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playSound(type) {
+      if (state.muted) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        if (type === 'click') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(650, now + 0.07);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } else if (type === 'success') {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            const t = now + idx * 0.065;
+            osc.frequency.setValueAtTime(f, t);
+            gain.gain.setValueAtTime(0.14, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.34);
+          });
+        } else if (type === 'error') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.linearRampToValueAtTime(180, now + 0.22);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        } else if (type === 'victory') {
+          const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+          const times = [0, 0.1, 0.2, 0.32, 0.48, 0.6];
+          notes.forEach((f, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            const t = now + times[i];
+            osc.frequency.setValueAtTime(f, t);
+            gain.gain.setValueAtTime(0.16, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.44);
+          });
+        }
+      } catch (e) {}
+    }
+
+    function toggleMute() {
+      state.muted = !state.muted;
+      document.getElementById('soundOnIcon').classList.toggle('hidden', state.muted);
+      document.getElementById('soundOffIcon').classList.toggle('hidden', !state.muted);
+    }
+
+    // ==================== 4. 工具与计时器 ====================
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function startTimer() {
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      state.timerInterval = setInterval(() => {
+        const lvKey = state.currentLevel === 1 ? 'level1' : 'level2';
+        if (!state[lvKey].completed) {
+          state[lvKey].elapsedSeconds += 1;
+          document.getElementById('timerDisplay').textContent = formatTime(state[lvKey].elapsedSeconds);
+        }
+      }, 1000);
+    }
+
+    function spawnFlyingVotes(count = 7) {
+      const emojis = ['🗳️', '✉️', '🌟', '🏅', '📋'];
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement('div');
+        el.className = 'flying-vote-particle text-3xl drop-shadow-md';
+        el.style.top = `${22 + Math.random() * 56}vh`;
+        el.style.animationDelay = `${i * 0.2}s`;
+        el.textContent = emojis[i % emojis.length];
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3800);
+      }
+    }
+
+    function getRankTitle(mistakes) {
+      if (mistakes === 0) return '常青一班首席观察员';
+      if (mistakes <= 2) return '民主精读小达人';
+      if (mistakes <= 4) return '选举洞察能手';
+      return '勤学观察少年';
+    }
+
+    // ==================== 5. 初始化两关数据 ====================
+    function initLevel1() {
+      const allSortCards = [];
+      const buckets = {};
+      KNOWLEDGE_DATA.forEach(item => {
+        buckets[item.id] = [];
+        item.sortCards.forEach(c => allSortCards.push({ ...c }));
+      });
+      state.level1 = {
+        poolCards: shuffle(allSortCards),
+        buckets,
+        selectedCardId: null,
+        draggedCardId: null,
+        mistakes: 0,
+        elapsedSeconds: 0,
+        completed: false
+      };
+    }
+
+    function initLevel2() {
+      const cards = [];
+      KNOWLEDGE_DATA.forEach(item => {
+        cards.push({
+          uid: `${item.id}_char`,
+          groupId: item.id,
+          type: 'character',
+          typeLabel: '主要人物',
+          content: item.character,
+          icon: item.icon
+        });
+        cards.push({
+          uid: `${item.id}_bg`,
+          groupId: item.id,
+          type: 'background',
+          typeLabel: '家庭背景与特质',
+          content: item.familyBackground
+        });
+        cards.push({
+          uid: `${item.id}_impact`,
+          groupId: item.id,
+          type: 'impact',
+          typeLabel: '对选举结果的影响',
+          content: item.electionImpact
+        });
+      });
+      state.level2 = {
+        boardCards: shuffle(cards),
+        selectedIndices: [],
+        matchedGroupIds: new Set(),
+        mistakes: 0,
+        elapsedSeconds: 0,
+        completed: false
+      };
+    }
+
+    // ==================== 6. 顶部导航与状态更新 ====================
+    function updateTopUI() {
+      const nav1 = document.getElementById('navLevel1');
+      const nav2 = document.getElementById('navLevel2');
+      const l1View = document.getElementById('level1View');
+      const l2View = document.getElementById('level2View');
+
+      if (state.currentLevel === 1) {
+        nav1.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-amber-600 text-white shadow-xs';
+        nav2.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-stone-700 hover:text-amber-800';
+        l1View.classList.remove('hidden');
+        l2View.classList.add('hidden');
+
+        const doneCount = 12 - state.level1.poolCards.length;
+        document.getElementById('progressBadge').textContent = '第一关归类进度';
+        document.getElementById('progressBar').style.width = `${(doneCount / 12) * 100}%`;
+        document.getElementById('progressText').textContent = `${doneCount} / 12 张`;
+        document.getElementById('timerDisplay').textContent = formatTime(state.level1.elapsedSeconds);
+        document.getElementById('mistakeDisplay').textContent = state.level1.mistakes;
+
+        document.getElementById('guideIcon').textContent = '🗂️';
+        document.getElementById('guideTitle').textContent = '第一关：人物家庭背景与选举行为归类大挑战';
+        document.getElementById('guideDesc').innerHTML =
+          '将下方 12 张「家庭背景 / 竞选手段与影响」卡片归入上方对应的 6 个核心人物分类桶（支持<span class="font-semibold text-amber-700">直接拖拽放入</span>，也支持<span class="font-semibold text-sky-700">先点卡片、再点目标人物桶</span>）。';
+      } else {
+        nav2.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-sky-700 text-white shadow-xs';
+        nav1.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-stone-700 hover:text-amber-800';
+        l2View.classList.remove('hidden');
+        l1View.classList.add('hidden');
+
+        const matchedCount = state.level2.matchedGroupIds.size;
+        document.getElementById('progressBadge').textContent = '第二关消除进度';
+        document.getElementById('progressBar').style.width = `${(matchedCount / 6) * 100}%`;
+        document.getElementById('progressText').textContent = `${matchedCount} / 6 组`;
+        document.getElementById('timerDisplay').textContent = formatTime(state.level2.elapsedSeconds);
+        document.getElementById('mistakeDisplay').textContent = state.level2.mistakes;
+
+        document.getElementById('guideIcon').textContent = '✨';
+        document.getElementById('guideTitle').textContent = '第二关：主要人物—家庭背景—选举结果影响三元对对碰';
+        document.getElementById('guideDesc').innerHTML =
+          '在棋盘中任意点选 <span class="font-semibold text-amber-700">3 张卡片</span>（需凑齐同一人物的 <span class="font-semibold text-emerald-700">1张主要人物 + 1张家庭背景 + 1张选举影响</span>），即可触发金光消除！';
+      }
+    }
+
+    // ==================== 7. 第一关渲染与交互（人物归类桶） ====================
+    function renderLevel1() {
+      const l1 = state.level1;
+      const bucketsEl = document.getElementById('bucketsContainer');
+      const poolEl = document.getElementById('cardPoolContainer');
+      const selectedHint = document.getElementById('selectedCardHint');
+
+      selectedHint.classList.toggle('hidden', !l1.selectedCardId);
+      document.getElementById('poolCountText').textContent = `剩余 ${l1.poolCards.length} 张`;
+
+      // 渲染 6 个主要人物分类桶
+      bucketsEl.innerHTML = KNOWLEDGE_DATA.map(charObj => {
+        const items = l1.buckets[charObj.id] || [];
+        const isFull = items.length === 2;
+        const readyClass = (!isFull && l1.selectedCardId) ? 'bucket-ready cursor-pointer' : (!isFull ? 'cursor-pointer' : '');
+        const completeClass = isFull ? 'bucket-complete' : '';
+
+        return `
+          <div
+            id="bucket-${charObj.id}"
+            onclick="handleBucketClick('${charObj.id}')"
+            ondragover="handleBucketDragOver(event, '${charObj.id}')"
+            ondragleave="handleBucketDragLeave('${charObj.id}')"
+            ondrop="handleBucketDrop(event, '${charObj.id}')"
+            class="theme-bucket rounded-xl p-2.5 flex flex-col justify-between min-h-[124px] ${readyClass} ${completeClass}"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-amber-200/60">
+                <span class="serif-title font-bold text-xs sm:text-[13px] text-stone-800 flex items-center gap-1 truncate">
+                  <span>${charObj.icon}</span>
+                  <span class="truncate">${charObj.character}</span>
+                </span>
+                <span class="text-[11px] font-bold px-1.5 py-0.2 rounded-full shrink-0 ${isFull ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-100 text-amber-800'}">
+                  ${items.length}/2
+                </span>
+              </div>
+
+              <!-- 已归入的卡片列表 -->
+              <div class="mt-2 space-y-1.5">
+                ${items.length === 0 ? `
+                  <div class="h-16 rounded-lg border border-dashed border-stone-200 flex items-center justify-center text-[11px] text-stone-400 text-center px-1.5 leading-tight">
+                    ${l1.selectedCardId ? '点击放入卡片' : '拖入或点击放入'}
+                  </div>
+                ` : items.map(c => `
+                  <div class="p-1.5 rounded-lg bg-white/95 border border-emerald-200 text-[11px] text-emerald-950 leading-snug shadow-2xs">
+                    <span class="inline-block font-semibold text-[10px] px-1 rounded bg-emerald-100 text-emerald-800 mr-0.5">✓${c.tag}</span>
+                    ${c.text.replace(/^【.*?】/, '')}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 渲染卡片池
+      if (l1.poolCards.length === 0) {
+        poolEl.innerHTML = `
+          <div class="sm:col-span-2 lg:col-span-3 py-6 text-center text-emerald-700 font-semibold text-sm">
+            🎉 太棒了！全部 12 张人物档案卡片均已归类完毕！
+          </div>
+        `;
+      } else {
+        poolEl.innerHTML = l1.poolCards.map(card => {
+          const isSelected = l1.selectedCardId === card.cardId;
+          return `
+            <div
+              id="sort-card-${card.cardId}"
+              draggable="true"
+              ondragstart="handleCardDragStart(event, '${card.cardId}')"
+              ondragend="handleCardDragEnd('${card.cardId}')"
+              onclick="handleSortCardClick('${card.cardId}')"
+              class="game-card rounded-xl p-2.5 cursor-grab active:cursor-grabbing flex flex-col gap-1 ${isSelected ? 'card-selected' : ''}"
+            >
+              <div class="flex items-center justify-between">
+                <span class="px-1.5 py-0.2 rounded-md text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                  ${card.tag}
+                </span>
+              </div>
+              <p class="text-xs text-stone-700 leading-snug">
+                ${card.text.replace(/^【.*?】/, '')}
+              </p>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function handleSortCardClick(cardId) {
+      const l1 = state.level1;
+      l1.selectedCardId = (l1.selectedCardId === cardId) ? null : cardId;
+      playSound('click');
+      renderLevel1();
+    }
+
+    function handleCardDragStart(e, cardId) {
+      state.level1.draggedCardId = cardId;
+      state.level1.selectedCardId = cardId;
+      e.dataTransfer.setData('text/plain', cardId);
+      setTimeout(() => {
+        const el = document.getElementById(`sort-card-${cardId}`);
+        if (el) el.classList.add('card-dragging');
+      }, 0);
+    }
+
+    function handleCardDragEnd(cardId) {
+      state.level1.draggedCardId = null;
+      const el = document.getElementById(`sort-card-${cardId}`);
+      if (el) el.classList.remove('card-dragging');
+      document.querySelectorAll('.theme-bucket').forEach(b => b.classList.remove('bucket-dragover'));
+    }
+
+    function handleBucketDragOver(e, themeId) {
+      e.preventDefault();
+      const bucket = document.getElementById(`bucket-${themeId}`);
+      if (bucket && (state.level1.buckets[themeId]?.length || 0) < 2) {
+        bucket.classList.add('bucket-dragover');
+      }
+    }
+
+    function handleBucketDragLeave(themeId) {
+      const bucket = document.getElementById(`bucket-${themeId}`);
+      if (bucket) bucket.classList.remove('bucket-dragover');
+    }
+
+    function handleBucketDrop(e, targetThemeId) {
+      e.preventDefault();
+      handleBucketDragLeave(targetThemeId);
+      const cardId = e.dataTransfer.getData('text/plain') || state.level1.draggedCardId;
+      if (cardId) {
+        attemptClassify(cardId, targetThemeId);
+      }
+    }
+
+    function handleBucketClick(targetThemeId) {
+      const cardId = state.level1.selectedCardId;
+      if (!cardId) {
+        showFeedback('error', '请先选择一张卡片', '请先点击下方卡片池中的任意一张卡片，再点击对应的人物档案桶！');
+        return;
+      }
+      attemptClassify(cardId, targetThemeId);
+    }
+
+    function attemptClassify(cardId, targetThemeId) {
+      const l1 = state.level1;
+      const cardIndex = l1.poolCards.findIndex(c => c.cardId === cardId);
+      if (cardIndex === -1) return;
+
+      const card = l1.poolCards[cardIndex];
+      const targetCharObj = KNOWLEDGE_DATA.find(t => t.id === targetThemeId);
+
+      if (card.themeId === targetThemeId) {
+        l1.poolCards.splice(cardIndex, 1);
+        l1.buckets[targetThemeId].push(card);
+        l1.selectedCardId = null;
+        l1.draggedCardId = null;
+
+        playSound('success');
+        showFeedback(
+          'success',
+          `归类正确！已收入【${targetCharObj.character}】（${l1.buckets[targetThemeId].length}/2）`,
+          `解析：${card.tip}`
+        );
+
+        updateTopUI();
+        renderLevel1();
+
+        if (l1.poolCards.length === 0) {
+          l1.completed = true;
+          setTimeout(() => {
+            playSound('victory');
+            spawnFlyingVotes(7);
+            openVictoryModal(1);
+          }, 500);
+        }
+      } else {
+        l1.mistakes += 1;
+        playSound('error');
+        const actualChar = KNOWLEDGE_DATA.find(t => t.id === card.themeId);
+        showFeedback(
+          'error',
+          `放错档案桶啦！这张卡片不属于【${targetCharObj.character}】`,
+          `线索提示：留意卡片中的角色身份与关键事件（例如票数、职业或具体拉票动作），再仔细核对哦！`
+        );
+
+        const cardEl = document.getElementById(`sort-card-${cardId}`);
+        if (cardEl) {
+          cardEl.classList.add('card-error');
+          setTimeout(() => cardEl.classList.remove('card-error'), 450);
+        }
+        l1.selectedCardId = null;
+        updateTopUI();
+        renderLevel1();
+      }
+    }
+
+    // ==================== 8. 第二关渲染与交互（三元对对碰） ====================
+    function renderLevel2() {
+      const l2 = state.level2;
+      const gridEl = document.getElementById('matchGrid');
+      const slotsEl = document.getElementById('matchSlotsIndicator');
+
+      const selectedCards = l2.selectedIndices.map(idx => l2.boardCards[idx]);
+      slotsEl.innerHTML = [0, 1, 2].map(slotIdx => {
+        const sc = selectedCards[slotIdx];
+        if (!sc) {
+          return `<span class="px-2.5 py-1 rounded-lg bg-stone-100 border border-stone-200 text-stone-400 font-medium">槽位 ${slotIdx + 1}</span>`;
+        }
+        return `<span class="px-2.5 py-1 rounded-lg bg-amber-500 text-white border border-amber-600 font-semibold shadow-2xs">✓ ${sc.typeLabel}</span>`;
+      }).join('');
+
+      gridEl.innerHTML = l2.boardCards.map((card, idx) => {
+        const isMatched = l2.matchedGroupIds.has(card.groupId);
+        const isSelected = l2.selectedIndices.includes(idx);
+
+        let badgeClass = '';
+        if (card.type === 'character') badgeClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
+        else if (card.type === 'background') badgeClass = 'bg-sky-50 text-sky-800 border-sky-200';
+        else badgeClass = 'bg-amber-50 text-amber-800 border-amber-200';
+
+        let bodyHTML = '';
+        if (card.type === 'character') {
+          bodyHTML = `
+            <div class="flex-1 flex flex-col items-center justify-center text-center py-1">
+              <span class="text-xl mb-0.5">${card.icon}</span>
+              <span class="serif-title font-bold text-xs sm:text-sm leading-snug ${isMatched ? 'text-emerald-900' : 'text-stone-800'}">
+                ${card.content}
+              </span>
+            </div>
+          `;
+        } else {
+          bodyHTML = `
+            <p class="text-[11px] sm:text-xs leading-snug flex-1 ${isMatched ? 'text-emerald-900' : 'text-stone-700'}">
+              ${card.content}
+            </p>
+          `;
+        }
+
+        return `
+          <div
+            id="match-card-${idx}"
+            onclick="handleMatchCardClick(${idx})"
+            class="game-card rounded-xl p-2.5 flex flex-col justify-between min-h-[108px] cursor-pointer ${isMatched ? 'card-matched' : ''} ${isSelected ? 'card-selected' : ''}"
+          >
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <span class="text-[10px] font-bold px-1.5 py-0.2 rounded border ${isMatched ? 'bg-emerald-200/70 text-emerald-900 border-emerald-300' : badgeClass}">
+                ${card.typeLabel}
+              </span>
+              ${isMatched ? '<span class="text-[10px] font-bold text-emerald-700">✓</span>' : ''}
+            </div>
+            ${bodyHTML}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function handleMatchCardClick(idx) {
+      const l2 = state.level2;
+      const card = l2.boardCards[idx];
+      if (l2.matchedGroupIds.has(card.groupId)) return;
+
+      const existPos = l2.selectedIndices.indexOf(idx);
+      if (existPos !== -1) {
+        l2.selectedIndices.splice(existPos, 1);
+        playSound('click');
+        renderLevel2();
+        return;
+      }
+
+      if (l2.selectedIndices.length >= 3) return;
+
+      l2.selectedIndices.push(idx);
+      playSound('click');
+      renderLevel2();
+
+      if (l2.selectedIndices.length === 3) {
+        evaluateMatchTriple();
+      }
+    }
+
+    function evaluateMatchTriple() {
+      const l2 = state.level2;
+      const chosen = l2.selectedIndices.map(i => l2.boardCards[i]);
+      const types = new Set(chosen.map(c => c.type));
+      const groups = new Set(chosen.map(c => c.groupId));
+
+      if (types.size === 3 && groups.size === 1) {
+        const matchedId = chosen[0].groupId;
+        const groupInfo = KNOWLEDGE_DATA.find(g => g.id === matchedId);
+        l2.matchedGroupIds.add(matchedId);
+        l2.selectedIndices = [];
+
+        playSound('success');
+        showFeedback(
+          'success',
+          `三元对对碰消除成功！——【${groupInfo.character}】`,
+          `完整对应：${groupInfo.character} ＝ ${groupInfo.familyBackground} ＝ ${groupInfo.electionImpact}`
+        );
+
+        updateTopUI();
+        renderLevel2();
+
+        if (l2.matchedGroupIds.size === KNOWLEDGE_DATA.length) {
+          l2.completed = true;
+          setTimeout(() => {
+            playSound('victory');
+            spawnFlyingVotes(8);
+            openVictoryModal(2);
+          }, 550);
+        }
+      } else {
+        l2.mistakes += 1;
+        playSound('error');
+
+        let errorReason = '选中的三张卡片分属不同人物或家庭，请重新核对它们的对应关系！';
+        if (types.size < 3) {
+          const seen = {};
+          let dupLabel = '';
+          chosen.forEach(c => {
+            if (seen[c.type]) dupLabel = c.typeLabel;
+            seen[c.type] = true;
+          });
+          errorReason = `重复选择了【${dupLabel}】卡！每次消除需要分别选出 1 张「主要人物」+ 1 张「家庭背景与特质」+ 1 张「对选举结果的影响」。`;
+        } else {
+          errorReason = '卡片类型齐全，但三者不属于同一位人物或家庭，请仔细对照票数、职业与行为再试一次！';
+        }
+
+        showFeedback('error', '对对碰未成功', errorReason);
+
+        l2.selectedIndices.forEach(i => {
+          const el = document.getElementById(`match-card-${i}`);
+          if (el) el.classList.add('card-error');
+        });
+
+        setTimeout(() => {
+          l2.selectedIndices = [];
+          updateTopUI();
+          renderLevel2();
+        }, 580);
+      }
+    }
+
+    // ==================== 9. 反馈横幅、关卡切换与弹窗 ====================
+    function showFeedback(variant, title, detail) {
+      const banner = document.getElementById('feedbackBanner');
+      const icon = document.getElementById('feedbackIcon');
+      const titleEl = document.getElementById('feedbackTitle');
+      const detailEl = document.getElementById('feedbackDetail');
+
+      banner.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-300', 'text-emerald-900', 'bg-rose-50', 'border-rose-300', 'text-rose-900');
+      if (variant === 'success') {
+        banner.classList.add('bg-emerald-50', 'border-emerald-300', 'text-emerald-900');
+        icon.textContent = '🗳️';
+      } else {
+        banner.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-900');
+        icon.textContent = '📋';
+      }
+      titleEl.textContent = title;
+      detailEl.textContent = detail;
+    }
+
+    function hideFeedback() {
+      document.getElementById('feedbackBanner').classList.add('hidden');
+    }
+
+    function switchLevel(levelNum) {
+      state.currentLevel = levelNum;
+      hideFeedback();
+      updateTopUI();
+      if (levelNum === 1) renderLevel1();
+      else renderLevel2();
+    }
+
+    function resetCurrentLevel() {
+      hideFeedback();
+      if (state.currentLevel === 1) {
+        initLevel1();
+        updateTopUI();
+        renderLevel1();
+      } else {
+        initLevel2();
+        updateTopUI();
+        renderLevel2();
+      }
+    }
+
+    function openVictoryModal(levelNum) {
+      const modal = document.getElementById('victoryModal');
+      const lvData = levelNum === 1 ? state.level1 : state.level2;
+      const bothDone = state.level1.completed && state.level2.completed;
+
+      document.getElementById('modalTime').textContent = formatTime(lvData.elapsedSeconds);
+      document.getElementById('modalMistakes').textContent = `${lvData.mistakes} 次`;
+      document.getElementById('modalRank').textContent = getRankTitle(lvData.mistakes);
+
+      const titleEl = document.getElementById('modalTitle');
+      const descEl = document.getElementById('modalDesc');
+      const btnsEl = document.getElementById('modalButtons');
+
+      if (levelNum === 1) {
+        titleEl.textContent = '🗳️ 第一关“人物档案桶”通关！';
+        descEl.textContent = '你已将全部 12 张家庭背景与竞选行为卡片准确归入 6 位核心人物！第二关“三元对对碰”已解锁，准备好迎接消消乐挑战了吗？';
+        btnsEl.innerHTML = `
+          <button onclick="closeVictoryModal(); switchLevel(2);" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-semibold text-sm shadow-md transition-all">
+            进入第二关：三元对对碰 →
+          </button>
+          <button onclick="closeVictoryModal(); openCheatSheet();" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-medium text-sm transition-all">
+            📖 查看知识速查表
+          </button>
+        `;
+      } else {
+        titleEl.textContent = bothDone ? '🎉 恭喜！双关卡全部完美通关！' : '🎉 第二关“三元对对碰”通关！';
+        descEl.textContent = '你已彻底掌握《请投我一票》中六大核心人物、家庭背景差异以及如何左右最终 25:8:6 选举结果的深层原因！';
+        btnsEl.innerHTML = `
+          <button onclick="closeVictoryModal(); openCheatSheet();" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-semibold text-sm shadow-md transition-all">
+            📖 知识速查表
+          </button>
+          <button onclick="restartAll()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-sm shadow-md transition-all">
+            ↺ 重新挑战
+          </button>
+        `;
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeVictoryModal() {
+      document.getElementById('victoryModal').classList.add('hidden');
+    }
+
+    function restartAll() {
+      closeVictoryModal();
+      initLevel1();
+      initLevel2();
+      switchLevel(1);
+    }
+
+    // ==================== 10. 完整知识速查表 ====================
+    function renderCheatSheet() {
+      const tbody = document.getElementById('cheatSheetBody');
+      tbody.innerHTML = KNOWLEDGE_DATA.map(item => `
+        <tr class="hover:bg-amber-50/50 transition-colors">
+          <td class="p-3.5 align-top">
+            <span class="serif-title font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg inline-flex items-center gap-1">
+              <span>${item.icon}</span>
+              <span>${item.character}</span>
+            </span>
+          </td>
+          <td class="p-3.5 align-top">
+            <p class="text-sky-900 font-medium leading-relaxed bg-sky-50/80 p-2.5 rounded-xl border border-sky-200/70">
+              ${item.familyBackground}
+            </p>
+          </td>
+          <td class="p-3.5 align-top space-y-2">
+            <p class="text-stone-800 font-medium leading-relaxed">${item.electionImpact}</p>
+            <div class="space-y-1 text-xs text-stone-600 bg-amber-50/80 p-2.5 rounded-xl border border-amber-200/60">
+              ${item.sortCards.map(c => `<p>• ${c.text}</p>`).join('')}
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openCheatSheet() {
+      renderCheatSheet();
+      document.getElementById('cheatSheetModal').classList.remove('hidden');
+    }
+
+    function closeCheatSheet() {
+      document.getElementById('cheatSheetModal').classList.add('hidden');
+    }
+
+    // ==================== 11. 页面加载初始化 ====================
+    window.onload = function () {
+      initLevel1();
+      initLevel2();
+      updateTopUI();
+      renderLevel1();
+      startTimer();
+    };
+  </script>
+</body>
+</html>
